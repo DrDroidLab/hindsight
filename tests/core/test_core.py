@@ -92,6 +92,44 @@ def test_redaction_and_idempotence():
     )
 
 
+def test_redaction_env_style_secret_names():
+    redactor = Redactor()
+    env = (
+        "DB_PASSWORD=hunter2hunter2\n"
+        "export REDIS_PASSWORD: 'swordfish9'\n"
+        "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n"
+        "STRIPE_SECRET=notarealsecret1\n"
+        "GITHUB_ACCESS_TOKEN=notarealtoken1\n"
+        "my_api_key=notarealkey1\n"
+        "secret_key: notarealkey2\n"
+    )
+    clean = redactor.redact(env)
+    for raw in (
+        "hunter2hunter2",
+        "swordfish9",
+        "wJalrXUtnFEMI",
+        "notarealsecret1",
+        "notarealtoken1",
+        "notarealkey1",
+        "notarealkey2",
+    ):
+        assert raw not in clean
+    assert clean.count("[REDACTED:password]") == 7
+    assert redactor.redact(clean) == clean
+    # Fullwidth characters are NFKC-normalized before matching.
+    assert "hunter2hunter2" not in redactor.redact("ＤＢ＿ＰＡＳＳＷＯＲＤ＝hunter2hunter2")
+    # Keywords inside ordinary words or prose stay untouched.
+    prose = (
+        "Reset your password via the portal. Passwords: none were rotated. "
+        "secretary: Alice Example."
+    )
+    assert redactor.redact(prose) == prose
+    # Repeated keywords stay well within the regex time budget (an unbounded
+    # suffix would backtrack quadratically and time out here).
+    repeated = "secret_" * 2000
+    assert redactor.redact(repeated) == repeated
+
+
 def test_auth_bootstrap_sessions_revocation(tmp_path):
     auth = AuthStore(tmp_path)
     bootstrap = auth.bootstrap()
