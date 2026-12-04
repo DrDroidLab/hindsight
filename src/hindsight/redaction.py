@@ -36,7 +36,12 @@ class Redactor:
             ("credential", r"(?i)\b(?:bearer\s+)[A-Za-z0-9_.~+/=-]{12,}"),
             (
                 "password",
-                r"""(?i)\b(?:password|passwd|api[_-]?key|secret|access[_-]?token)\s*[:=]\s*["']?[^\s"',;]{3,}""",
+                # `_` is a word character, so `\b` would miss env-style names such as
+                # DB_PASSWORD or aws_secret_access_key. Only refuse a preceding letter or
+                # digit, and allow a short `_suffix` before the separator. The suffix is
+                # bounded so repeated keywords cannot cause quadratic backtracking.
+                r"""(?i)(?<![A-Za-z0-9])(?:password|passwd|api[_-]?key|secret|access[_-]?token)"""
+                r"""(?:[_-][A-Za-z0-9_-]{0,40})?\s*[:=]\s*["']?[^\s"',;]{3,}""",
             ),
             ("url-credentials", r"(?i)(?<=://)[^\s/@:]+:[^\s/@]+@"),
             ("email", r"\b[A-Za-z0-9.!#$%&\x27*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
